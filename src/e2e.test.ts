@@ -273,6 +273,8 @@ describe('Couchpilot end to end', { skip: !DB || !REDIS ? 'set TEST_DATABASE_URL
     assert.equal((await me.req('/login', { accountId, password: 'correct-horse-1' })).status, 303);
     const file = await (await me.req('/export', { keys: '1' })).json() as any;
     assert.equal(file.keys.aiKey, AI_KEY);
+    // the install-URL session can not replace the password (that would unlock the key export)
+    assert.equal((await owner.req('/account/password', { password: 'thief-horse-12', password2: 'thief-horse-12' })).status, 403);
   });
 
   test('profile names are escaped (no XSS)', async () => {

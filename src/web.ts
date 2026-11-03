@@ -282,9 +282,10 @@ const duration = (s: number) => {
   return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m ${Math.floor(s % 60)}s`;
 };
 
-// Counts the uptime up every second in the browser (same format as duration())
-const UPTIME_TICK = `const u=document.getElementById('up');const t0=+u.dataset.start;
-setInterval(()=>{const s=Math.max(0,Math.floor((Date.now()-t0)/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+// Counts the uptime up every second in the browser (same format as duration()).
+// Starts from the server's uptime, not its start time: a device clock behind the server would show 0m 0s.
+const UPTIME_TICK = `const u=document.getElementById('up');const t0=performance.now()-u.dataset.up*1000;
+setInterval(()=>{const s=Math.floor((performance.now()-t0)/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
 u.textContent=d?d+'d '+h+'h '+m+'m':h?h+'h '+m+'m':m+'m '+(s%60)+'s';},1000);`;
 
 // Status page: live checks plus a 30-day uptime history (one bar per day)
@@ -300,7 +301,7 @@ export const healthPage = (h: Health, nonce = '') => {
     `${brand('<a class="btn ghost" href="/">Home</a>')}
 <div class="note ${h.ok ? 'ok' : 'err'}" style="font-size:18px"><b>${h.ok ? 'All systems operational' : 'Problem detected'}</b></div>
 <div class="stats">
-<div class="sec"><span class="muted small">Uptime since restart</span><b id="up" data-start="${Date.parse(h.startedAt)}">${duration(h.uptimeSec)}</b><span class="muted small">since ${esc(h.startedAt.slice(0, 16).replace('T', ' '))} UTC</span></div>
+<div class="sec"><span class="muted small">Uptime since restart</span><b id="up" data-up="${h.uptimeSec}">${duration(h.uptimeSec)}</b><span class="muted small">since ${esc(h.startedAt.slice(0, 16).replace('T', ' '))} UTC</span></div>
 <div class="sec"><span class="muted small">Last 30 days</span><b>${avg === null ? '–' : `${avg.toFixed(2)} %`}</b><span class="muted small">available</span></div>
 <div class="sec"><span class="muted small">Background jobs</span><b>${h.jobsRunning}</b><span class="muted small">running now</span></div>
 ${h.users ? `<div class="sec"><span class="muted small">Users</span><b>${h.users.profiles.toLocaleString('en')}</b><span class="muted small">using Couchpilot</span></div>` : ''}
@@ -677,11 +678,11 @@ ${o.secrets.nuvio ? `<form method="post" action="/profile/sync"><div class="acti
 <h3>Account <span class="pill">optional</span></h3>
 <p class="small muted" style="margin:0">Your account ID: <code>${esc(o.accountId)}</code></p>
 <p class="small muted">${o.hasPassword ? 'Password is set. You can always log in with your account ID and password.' : 'Without a password you can only get back here via “Configure” on the addon in Nuvio. With a password you can also log in with your account ID.'}</p>
-<form method="post" action="/account/password">
+${o.hasPassword && !o.viaPassword ? '<p class="small muted">To change it, log in with your account ID and current password.</p>' : `<form method="post" action="/account/password">
 <input type="text" name="username" value="${esc(o.accountId)}" autocomplete="username" hidden>
 <label>${o.hasPassword ? 'New password' : 'Set a password'}<span>At least 10 characters.</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
 <label>Repeat password<input type="password" name="password2" required minlength="10" maxlength="200" autocomplete="new-password"></label>
-<div class="actions"><button class="ghost">${o.hasPassword ? 'Change password' : 'Save password'}</button></div></form>
+<div class="actions"><button class="ghost">${o.hasPassword ? 'Change password' : 'Save password'}</button></div></form>`}
 <h3>Backup</h3>
 <p class="small muted" style="margin:0 0 8px">Don’t want a password? Export your settings as a file and import them later or on another instance. Watch-history logins are never included.</p>
 <form method="post" action="/export">${o.viaPassword ? '<label class="check"><input class="sw" type="checkbox" name="keys" value="1">Include TMDB and AI keys (keep the file private)</label>' : '<p class="small muted" style="margin:0">Keys are only included when you are logged in with account ID and password, so a leaked install URL can never reveal them.</p>'}

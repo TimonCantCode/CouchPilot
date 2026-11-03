@@ -97,8 +97,13 @@ export function startScheduler() {
 // The profile isn't set up enough to compute anything (no TMDB key, no history yet): shown to the user, not counted as a failure
 class SetupMissing extends Error {}
 
+// Jobs running in this process, for the status page (one server process, so no Redis scan needed)
+let running = 0;
+export const jobsRunning = () => running;
+
 export async function runJob(userId: string) {
   if (!(await redis.set(`pers:lock:${userId}`, '1', 'EX', 600, 'NX'))) return;
+  running++;
   await redis.del(`pers:queued:${userId}`);
   const started = Date.now();
   const status = (s: string) => redis.set(`pers:status:${userId}`, `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ${s}`);
@@ -122,6 +127,7 @@ export async function runJob(userId: string) {
     clearTimeout(timer);
     await redis.set(`pers:at:${userId}`, Date.now()); // also after errors, otherwise every request would retrigger it
     await redis.del(`pers:lock:${userId}`);
+    running--;
   }
 }
 

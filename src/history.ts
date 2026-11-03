@@ -227,7 +227,7 @@ export async function traktHistory(userId: string, sec: Secrets): Promise<Watch[
   ]);
   const item = (x: any, type: Type, at: string, rating?: number): Watch | null => {
     const m = type === 'movie' ? x.movie : x.show;
-    return m?.ids?.imdb ? { id: m.ids.imdb, type, at: Date.parse(at) || 0, rating, tmdb: m.ids.tmdb, title: m.title } : null;
+    return typeof m?.ids?.imdb === 'string' && /^tt\d+$/.test(m.ids.imdb) ? { id: m.ids.imdb, type, at: Date.parse(at) || 0, rating, tmdb: m.ids.tmdb, title: m.title } : null;
   };
   return [
     ...movies.map((x) => item(x, 'movie', x.last_watched_at)),

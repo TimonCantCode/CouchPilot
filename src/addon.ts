@@ -534,6 +534,7 @@ async function kidsFilter(metas: Meta[], ctx: Ctx): Promise<Meta[]> {
 // Metadata: plain Cinemeta, or Cinemeta + TMDB (localized texts, logos, cast, trailers, episode stills) when a TMDB key is set
 export async function meta(type: Type, id: string, ctx?: Ctx) {
   const m = ctx?.settings.meta;
+  if (id.startsWith('tt') && !/^tt\d{1,10}$/.test(id)) return { meta: null }; // never build TMDB/Cinemeta URLs or cache keys from junk
   if (id.startsWith('tt') && ctx?.tmdbKey && m?.source === 'enhanced') return enhancedMeta(type, id, ctx.tmdbKey, ctx.settings.language, m);
   if (id.startsWith('tt')) return cinemetaMeta(type, id);
   if (id.startsWith('kitsu:')) return { meta: await kitsuMeta(Number(id.split(':')[1])) };

@@ -6,7 +6,7 @@ import { KID_AGES } from './web.ts';
 import { assertPublicUrl, PROVIDERS } from './ai.ts';
 import { hashPassword, verifyPassword } from './crypto.ts';
 import { nuvioProfileList, nuvioSignIn, SIMKL_ID, simklPin, simklPoll, TRAKT_ID, traktDeviceCode, traktPoll } from './history.ts';
-import { aiUsage, jobStatus, markQueued, runJob, startScheduler } from './personal.ts';
+import { aiUsage, jobsRunning, jobStatus, markQueued, runJob, startScheduler } from './personal.ts';
 import { animeMapSize, checkTmdbKey, loadAnimeMap, type Type } from './sources.ts';
 import { apply, changes } from './diff.ts';
 import {
@@ -206,15 +206,15 @@ if (operator) {
 app.get('/health', async (req, res) => {
   const list = await checks();
   const ok = list.every((c) => c.ok);
-  const [locks, days, external, requests, jobsOk, jobsErr, jobsReauth] = ok
-    ? await Promise.all([redis.keys('pers:lock:*'), uptimeDays(), externalChecks(), counts('req'), counts('job-ok'), counts('job-err'), counts('job-reauth')])
-    : [[], [], [], [], [], [], []];
+  const [days, external, requests, jobsOk, jobsErr, jobsReauth] = ok
+    ? await Promise.all([uptimeDays(), externalChecks(), counts('req'), counts('job-ok'), counts('job-err'), counts('job-reauth')])
+    : [[], [], [], [], [], []];
   const h = {
     ok,
     version: VERSION,
     uptimeSec: Math.round((Date.now() - STARTED) / 1000),
     startedAt: new Date(STARTED).toISOString(),
-    jobsRunning: locks.length,
+    jobsRunning: jobsRunning(),
     users: ok ? await userStats().catch(() => null) : null,
     external,
     week: requests.map((r, i) => ({ date: r.date, requests: r.n, jobsOk: jobsOk[i]?.n ?? 0, jobsErr: jobsErr[i]?.n ?? 0, jobsReauth: jobsReauth[i]?.n ?? 0 })),
@@ -650,6 +650,10 @@ app.post('/account/password', auth, async (req, res) => {
   if (password.length < 10 || password.length > 200) return renderConfig(res, { ok: false, text: 'Password must be 10 to 200 characters.' }, 400);
   if (password !== field(req.body.password2)) return renderConfig(res, { ok: false, text: 'Passwords do not match.' }, 400);
   const root = await rootOf(res.locals.userId);
+  // A leaked install URL must not replace a password: that would give a password log-in and with it the key export
+  const { rows } = await db.query('select pw_hash is not null as has from users where id = $1', [root]);
+  if (rows[0]?.has && !res.locals.viaPassword)
+    return renderConfig(res, { ok: false, text: 'To change the password, log in with your account ID and current password.' }, 403);
   await db.query('update users set pw_hash = $2 where id = $1', [root, await hashPassword(password)]);
   for (const p of await profilesOf(root)) await destroyAllSessions(p.id, res.locals.sid);
   res.redirect(303, '/configure?ok=password');
