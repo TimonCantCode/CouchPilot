@@ -1,4 +1,4 @@
-import { aiSearch, ensureFresh, genreWeights, moodName, moodSlot, personalRow, userDay, watchedIds } from './personal.ts';
+import { aiSearch, ensureFresh, genreWeights, moodName, moodSlot, personalRow, BECAUSE_VARIANTS, userDay, watchedIds } from './personal.ts';
 import { ageFrom, isAnimeId, anilistList, cinemetaCatalog, recommendationsPath, tmdbSearch, cinemetaMeta, enhancedMeta, cinemetaSearch, currentSeason, kitsuMeta, tmdbDetails, tmdbIdFor, tmdbKeyword, tmdbList, type Meta, type Type } from './sources.ts';
 import { cached, configByUser, DEFAULT_SETTINGS, touchSeen, type Settings } from './store.ts';
 
@@ -353,14 +353,24 @@ export function orderedRowIds(settings: Settings): string[] {
   return [...known, ...Object.keys(ROWS).filter((id) => !known.includes(id))];
 }
 
-const storedKey = (id: string, settings: Settings) => (id === 'mood-movie' ? `mood-movie:${moodSlot(settings.timezone)}` : id);
+const storedKey = (id: string, settings: Settings) => {
+  if (id === 'mood-movie') return `mood-movie:${moodSlot(settings.timezone)}`;
+  // Because You Watched rotates hourly, not per load: Nuvio caches the manifest, so the row title has to match the titles for a while
+  const v = id.startsWith('because-') && settings.becauseMix ? Math.floor(Date.now() / 3600_000) % BECAUSE_VARIANTS : 0;
+  return v ? `${id}:${v}` : id;
+};
+// A missing rotation variant (fewer found, or setting just switched on) falls back to the base row
+const storedRow = async (id: string, ctx: Ctx) => {
+  const key = storedKey(id, ctx.settings);
+  return (await personalRow(ctx.userId!, key)) ?? (key.startsWith('because-') && key !== id ? personalRow(ctx.userId!, id) : null);
+};
 
 async function rowName(id: string, ctx: Ctx): Promise<string> {
   const custom = ctx.settings.names[id];
   if (custom) return custom;
   const row = ROWS[id];
   if (row.dynamicTitle && ctx.userId) {
-    const title = (await personalRow(ctx.userId, storedKey(id, ctx.settings)))?.title;
+    const title = (await storedRow(id, ctx))?.title;
     const de = ctx.settings.language.startsWith('de');
     if (id.startsWith('because-')) return title ? (de ? `Weil du ${title} geschaut hast` : `Because You Watched ${title}`) : defaultName(id, ctx.settings.language);
     if (title) return title;
@@ -419,7 +429,7 @@ async function rowMetas(id: string, ctx: Ctx, page: number): Promise<Meta[]> {
   if (row.personal) {
     if (!ctx.userId || page > 1) return []; // single page only
     void ensureFresh(ctx.userId, ctx.settings.refreshHours, ctx.settings.language);
-    return (await personalRow(ctx.userId, storedKey(id, ctx.settings)))?.metas ?? [];
+    return (await storedRow(id, ctx))?.metas ?? [];
   }
   const { language, refreshHours } = ctx.settings;
   const metas = await cached(`cat2:${id}:${page}:${language}:${refreshHours}:${season() ?? ''}`, refreshHours * 3600, () => row.fetch!(ctx, page));

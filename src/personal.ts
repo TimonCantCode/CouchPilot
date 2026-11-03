@@ -265,6 +265,8 @@ export async function aiUsage(userId: string): Promise<{ calls: number; in: numb
 
 // ---------- Top Picks + Because You Watched ----------
 
+export const BECAUSE_VARIANTS = 3;
+
 // Returns the candidate pool (raw TMDB data) that mixes and the time-of-day row draw from
 async function buildType(ctx: JobCtx, history: Watch[], type: Type): Promise<any[]> {
   const hist = history.filter((w) => w.type === type && !isAnimeId(w.id)); // anime has its own rows
@@ -273,12 +275,11 @@ async function buildType(ctx: JobCtx, history: Watch[], type: Type): Promise<any
 
   // Seeds: the last 8 plus up to 4 highly rated
   const seeds = [...new Map([...hist.slice(0, 8), ...hist.filter((w) => (w.rating ?? 0) >= 8).slice(0, 4)].map((w) => [w.id, w])).values()];
-  const recs = await Promise.all(
-    seeds.map(async (w) => {
-      const tmdb = w.tmdb ?? (await tmdbIdFor(type, w.id, ctx.tmdbKey).catch(() => null));
-      return { w, results: tmdb ? await tmdbResults(recommendationsPath(type, tmdb), ctx.tmdbKey, 1, ctx.lang).catch(() => []) : [] };
-    }),
-  );
+  const recsFor = async (w: Watch) => {
+    const tmdb = w.tmdb ?? (await tmdbIdFor(type, w.id, ctx.tmdbKey).catch(() => null));
+    return { w, results: tmdb ? await tmdbResults(recommendationsPath(type, tmdb), ctx.tmdbKey, 1, ctx.lang).catch(() => []) : [] };
+  };
+  const recs = await Promise.all(seeds.map(recsFor));
 
   // Score: recommended often + by recent seeds + ranked high
   const score = new Map<number, { r: any; s: number }>();
@@ -302,12 +303,21 @@ async function buildType(ctx: JobCtx, history: Watch[], type: Type): Promise<any
   }
   await save(ctx, `foryou-${type}`, { metas: picks.slice(0, 40) });
 
-  const because = recs.find((x) => x.results.length);
-  if (because) {
-    const title = because.w.title ?? (await cinemetaMeta(type, because.w.id).catch(() => null))?.meta?.name;
-    const metas = (await toMetas(because.results, type, ctx.tmdbKey, ctx.lang)).filter((m) => !watched.has(m.id)).slice(0, 30);
-    await save(ctx, `because-${type}`, { metas, title });
+  // Because You Watched: always the latest title, with becauseMix plus 2 random others from the whole history (the app rotates between them)
+  const because = recs.filter((x) => x.results.length).slice(0, 1);
+  if (ctx.cfg.settings.becauseMix && because.length) {
+    const known = new Map(recs.map((x) => [x.w.id, x]));
+    // ponytail: 6 random tries per job, fewer variants only if most of them have no TMDB recommendations
+    const others = hist.filter((w) => w.id !== because[0].w.id).map((w) => ({ w, k: Math.random() })).sort((a, b) => a.k - b.k).slice(0, 6).map((x) => x.w);
+    because.push(...(await Promise.all(others.map((w) => known.get(w.id) ?? recsFor(w)))).filter((x) => x.results.length).slice(0, BECAUSE_VARIANTS - 1));
   }
+  for (const [i, b] of because.entries()) {
+    const title = b.w.title ?? (await cinemetaMeta(type, b.w.id).catch(() => null))?.meta?.name;
+    const metas = (await toMetas(b.results, type, ctx.tmdbKey, ctx.lang)).filter((m) => !watched.has(m.id)).slice(0, 30);
+    await save(ctx, i ? `because-${type}:${i}` : `because-${type}`, { metas, title });
+  }
+  // Fewer variants than last time: drop the old ones, the reader falls back to the first
+  for (let i = Math.max(1, because.length); i < BECAUSE_VARIANTS; i++) await redis.del(rowKey(ctx.userId, `because-${type}:${i}`));
   // pool for the other rows
   return ranked;
 }

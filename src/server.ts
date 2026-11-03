@@ -459,6 +459,7 @@ app.post('/configure', auth, async (req, res) => {
     hideWatched: b.hideWatched === '1',
     dedupeAll: b.dedupeAll === '1',
     loopRows: b.loopRows === '1',
+    becauseMix: b.becauseMix === '1',
     shuffle: b.shuffleEvery !== 'off',
     keepTop: b.keepTop === '1',
     freshBoost: b.freshBoost === '1',
@@ -559,7 +560,7 @@ app.post('/export', auth, async (req, res) => {
     exportedAt: new Date().toISOString(),
     settings: {
       rows: s.rows, order: s.order, names: s.names, refreshHours: s.refreshHours, language: s.language, timezone: s.timezone,
-      ai: s.ai, aiPrompt: s.aiPrompt, aiReasons: s.aiReasons, meta: s.meta, anilistUser: s.anilistUser, hideWatched: s.hideWatched, dedupeAll: s.dedupeAll, loopRows: s.loopRows, shuffle: s.shuffle, keepTop: s.keepTop, freshBoost: s.freshBoost, shuffleHours: s.shuffleHours,customRows: s.customRows, aiSearch: s.aiSearch, aiDailyLimit: s.aiDailyLimit, genreCycle: s.genreCycle, kids: s.kids,
+      ai: s.ai, aiPrompt: s.aiPrompt, aiReasons: s.aiReasons, meta: s.meta, anilistUser: s.anilistUser, hideWatched: s.hideWatched, dedupeAll: s.dedupeAll, loopRows: s.loopRows, becauseMix: s.becauseMix, shuffle: s.shuffle, keepTop: s.keepTop, freshBoost: s.freshBoost, shuffleHours: s.shuffleHours,customRows: s.customRows, aiSearch: s.aiSearch, aiDailyLimit: s.aiDailyLimit, genreCycle: s.genreCycle, kids: s.kids,
     },
   };
   // Keys only on request; Nuvio/Trakt/Simkl logins are never exported (rotating tokens must exist only once)
@@ -612,6 +613,7 @@ app.post('/import', auth, async (req, res) => {
     hideWatched: i.hideWatched !== false,
     dedupeAll: i.dedupeAll === true,
     loopRows: i.loopRows === true,
+    becauseMix: i.becauseMix !== false,
     shuffle: i.shuffle !== false,
     keepTop: i.keepTop === true,
     freshBoost: i.freshBoost === true,

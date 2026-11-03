@@ -196,8 +196,12 @@ describe('Couchpilot end to end', { skip: !DB || !REDIS ? 'set TEST_DATABASE_URL
   });
 
   test('each profile reads its own Nuvio history', async () => {
-    const timon = await json(installUrl(await owner.page()).replace('manifest.json', 'catalog/movie/foryou-movie.json'));
+    const url = installUrl(await owner.page());
+    const timon = await json(url.replace('manifest.json', 'catalog/movie/foryou-movie.json'));
     assert.ok(!timon.metas.some((m: any) => m.id === 'tt1375666'), 'watched Inception is not recommended to Timon');
+    const because = (await json(url)).catalogs.find((c: any) => c.id === 'because-movie');
+    assert.match(because?.name ?? '', /^Because You Watched/, 'mixed Because You Watched is in the manifest');
+    assert.ok((await json(url.replace('manifest.json', 'catalog/movie/because-movie.json'))).metas.length > 0, 'and titles in any rotation slot');
     const s = await jobsDone(owner);
     assert.equal(s.jobs.length, 2);
     assert.ok(s.jobs.every((j: any) => j.state === 'done'), JSON.stringify(s.jobs));

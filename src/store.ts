@@ -96,6 +96,7 @@ export type Settings = {
   keepTop: boolean; // shuffle leaves the first 3 personal picks on top
   shuffleHours: number; // how often: 0 = on every load (every app start), else every n hours
   dedupeAll: boolean; // leave out titles earlier rows show on every page of a row (default: only page 1)
+  becauseMix: boolean; // Because You Watched picks titles from the whole history and rotates between 3 of them
   loopRows: boolean; // a row that runs out starts again from its beginning, so it feels endless
   hideWatched: boolean; // hide already watched titles in Trending, Popular, New … rows
   aiDailyLimit: number; // max. AI calls per day for this profile, protects the key if the install URL leaks
@@ -136,6 +137,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideWatched: true,
   dedupeAll: false,
   loopRows: false,
+  becauseMix: true,
   shuffle: true,
   shuffleHours: 0,
   keepTop: false,
